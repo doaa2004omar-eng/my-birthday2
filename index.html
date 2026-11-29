@@ -141,7 +141,9 @@ input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:d
 /* music player + organizer */
 .ytrow{grid-column:1/-1;text-align:center;margin-top:6px}
 .now{font-family:Cinzel,serif;font-size:12.5px;letter-spacing:.08em;color:var(--gold2);min-height:1.4em;margin-bottom:8px}
-.yt{width:min(240px,70vw);aspect-ratio:16/9;margin:0 auto;border:1.5px solid var(--gold);border-radius:6px;overflow:hidden;background:#1a0206;box-shadow:0 8px 20px rgba(0,0,0,.45)}
+.yt{position:absolute;left:0;top:0;width:200px;height:200px;clip-path:inset(50%);pointer-events:none}
+.yt.show{position:static;clip-path:none;pointer-events:auto;width:min(240px,70vw);height:auto;aspect-ratio:16/9;margin:6px auto 0;border:1.5px solid var(--gold);border-radius:6px;overflow:hidden;background:#1a0206}
+.music{position:relative}
 .yt iframe,.yt>div{width:100%;height:100%;display:block;border:0}
 .org{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:rgba(15,1,4,.82);padding:16px}
 .org[hidden]{display:none}
@@ -373,7 +375,7 @@ footer{text-align:center;font-family:Cinzel,serif;font-size:12px;letter-spacing:
     </div>
     <div class="ytrow">
       <div class="now" id="nowTitle">&nbsp;</div>
-      <div class="yt"><div id="ytPlayer"></div></div>
+      <div class="yt" id="ytBox"><div id="ytPlayer"></div></div>
     </div>
   </section>
 
@@ -506,6 +508,7 @@ const music = $("music"), hint = $("hint"), nowT = $("nowTitle");
 const qs = new URLSearchParams(location.search);
 let songIdx = Math.min(Math.max(parseInt(qs.get("song") || DEFAULT_SONG, 10) || 1, 1), SONGS.length) - 1;
 let yt = null, ytReady = false, wantPlay = false;
+const tried = new Set([songIdx]);
 const setPlaying = on => { music.classList.toggle("playing", on); hint.textContent = on ? "Pause ❚❚" : "Tap to play ▸"; };
 window.onYouTubeIframeAPIReady = () => {
   yt = new YT.Player("ytPlayer", {
@@ -513,12 +516,22 @@ window.onYouTubeIframeAPIReady = () => {
     playerVars: {playsinline: 1, rel: 0, modestbranding: 1, loop: 1, playlist: SONGS[songIdx].id},
     events: {
       onReady: () => { ytReady = true; const t = (yt.getVideoData() || {}).title || SONGS[songIdx].title; nowT.textContent = t ? "♪ " + t : " "; yt.playVideo(); /* autoplay where the browser allows; otherwise starts on first tap */ },
-      onStateChange: e => { setPlaying(e.data === 1); if (e.data === 1) { const t = (yt.getVideoData() || {}).title; if (t) nowT.textContent = "♪ " + t; } }
+      onStateChange: e => { setPlaying(e.data === 1); if (e.data === 1) { $("ytBox").classList.remove("show"); const t = (yt.getVideoData() || {}).title; if (t) nowT.textContent = "♪ " + t; } },
+      onError: e => { // video can't be embedded / not found: try the next song
+        if (tried.size >= SONGS.length) { nowT.textContent = "Song unavailable"; return; }
+        songIdx = (songIdx + 1) % SONGS.length; tried.add(songIdx); yt.loadPlaylist([SONGS[songIdx].id], 0, 0); yt.setLoop(true);
+      }
     }
   });
 };
 { const t = document.createElement("script"); t.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(t); }
-const play = () => { wantPlay = true; if (ytReady) yt.playVideo(); };
+let checkT = null;
+const play = () => {
+  wantPlay = true; if (ytReady) yt.playVideo();
+  // phones that block sound from the page: show the small player so one tap on ▶ starts it
+  clearTimeout(checkT);
+  checkT = setTimeout(() => { if (!ytReady || yt.getPlayerState() !== 1) { $("ytBox").classList.add("show"); nowT.textContent = "Tap ▶ to play the music"; } }, 2500);
+};
 const pause = () => { wantPlay = false; if (ytReady) yt.pauseVideo(); setPlaying(false); };
 // browsers block sound until the first touch, so start the song on the very first tap/scroll anywhere
 let firstGo = false;
@@ -568,9 +581,46 @@ $("orgCopy").addEventListener("click", () => {
 });
 if (location.hash === "#organizer") openOrg();
 
+// envelope sound effects (synthesized, no files): seal crack, flap, paper slide, sparkle
+let actx = null;
+const noiseBuf = () => { const b = actx.createBuffer(1, actx.sampleRate * 2, actx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; };
+const noise = (t0, dur, f0, f1, q, peak, type = "bandpass") => {
+  const src = actx.createBufferSource(); src.buffer = noiseBuf();
+  const f = actx.createBiquadFilter(); f.type = type; f.Q.value = q;
+  f.frequency.setValueAtTime(f0, t0); f.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+  const g = actx.createGain(); g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(peak, t0 + Math.min(0.04, dur / 4));
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(f).connect(g).connect(actx.destination); src.start(t0); src.stop(t0 + dur + 0.05);
+};
+const tone = (t0, freq, dur, peak) => {
+  const o = actx.createOscillator(), g = actx.createGain(); o.type = "sine"; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(peak, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(actx.destination); o.start(t0); o.stop(t0 + dur + 0.05);
+};
+const envelopeSfx = () => {
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) { return; }
+  const t = actx.currentTime + 0.02;
+  // wax seal crack: two sharp clicks
+  noise(t, 0.05, 3200, 1800, 2, 0.9); noise(t + 0.06, 0.07, 2400, 900, 2, 0.6);
+  // flap lifting: soft paper whoosh
+  noise(t + 0.12, 0.7, 700, 2600, 0.8, 0.28);
+  // paper rustle + letter sliding out
+  for (let i = 0; i < 7; i++) noise(t + 0.55 + i * 0.09 + Math.random() * 0.04, 0.12, 2500 + Math.random() * 2500, 1500, 1.5, 0.12 + Math.random() * 0.08);
+  noise(t + 0.6, 1.2, 1800, 5200, 0.6, 0.22);
+  // envelope dropping away
+  noise(t + 1.45, 0.6, 1200, 300, 0.7, 0.18);
+  // magical sparkle when the letter settles
+  [1568, 2093, 2637, 3136, 2637, 3520].forEach((f, i) => tone(t + 2.0 + i * 0.07, f, 0.9, 0.07));
+  // final airy whoosh as the invitation opens
+  noise(t + 3.1, 1.0, 400, 3000, 0.5, 0.15);
+};
+
 // envelope
 const intro = $("intro");
 $("envBtn").addEventListener("click", () => {
+  if (intro.classList.contains("open")) return;
+  envelopeSfx();
   intro.classList.add("open");
   play();
   setTimeout(() => { document.body.classList.remove("locked"); window.scrollTo(0, 0); }, 3600);
