@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>My Birthday Party</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -132,6 +132,12 @@ main{position:relative;z-index:0;max-width:460px;margin:0 auto;padding:18px 14px
 @keyframes lanRise{0%{transform:translateY(0) scale(1);opacity:0}15%{opacity:1}75%{opacity:1}100%{transform:translateY(var(--rise,-60vh)) scale(.85);opacity:0}}
 @keyframes lanSway{from{transform:translateX(-10px) rotate(-3deg)}to{transform:translateX(10px) rotate(3deg)}}
 @keyframes lanFlick{from{filter:drop-shadow(0 0 10px rgba(255,170,80,.6)) brightness(.95)}to{filter:drop-shadow(0 0 20px rgba(255,190,100,.9)) brightness(1.12)}}
+/* no selecting / copying text */
+*{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html,body{touch-action:pan-y;overscroll-behavior-x:none}
+::selection{background:transparent}
+img{-webkit-user-drag:none;user-drag:none;pointer-events:none}
+input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 /* rsvp */
 .rsvp .big{font-family:Cinzel,serif;font-size:76px;line-height:.9;color:var(--ivory);margin:0;letter-spacing:.04em;text-shadow:0 0 18px rgba(255,190,90,.3)}
 .rsvp .by{font-size:30px;margin-top:-6px}
@@ -506,6 +512,14 @@ const launch = () => {
 };
 const endObs = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { launch(); endObs.disconnect(); } }, {threshold: 1});
 endObs.observe(document.querySelector(".sched li:nth-child(5)"));
+
+// block copy / select / long-press menu (inputs still work)
+const isField = t => t && t.closest && t.closest("input,textarea");
+["copy","cut","selectstart","contextmenu","dragstart"].forEach(ev => document.addEventListener(ev, e => { if (!isField(e.target)) e.preventDefault(); }));
+document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && ["c","a","x","s","u","p"].includes(e.key.toLowerCase()) && !isField(e.target)) e.preventDefault(); });
+["gesturestart","gesturechange","dblclick"].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), {passive:false}));
+document.addEventListener("touchmove", e => { if (e.touches.length > 1) e.preventDefault(); }, {passive:false});
+document.addEventListener("selectionchange", () => { const a = document.activeElement; if (!isField(a)) { const sel = getSelection(); if (sel && sel.rangeCount && !sel.isCollapsed) sel.removeAllRanges(); } });
 // RSVP
 const form = $("form"), err = $("err"), sub = $("sub");
 form.addEventListener("submit", async ev => {
