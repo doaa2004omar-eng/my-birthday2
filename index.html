@@ -468,9 +468,9 @@ footer{text-align:center;font-family:Cinzel,serif;font-size:12px;letter-spacing:
 /* ====== EDIT HERE ====== */
 const ORGANIZER_EMAIL = "IW12162000@gmail.com";          // organizer's email — RSVPs are emailed here (via FormSubmit)
 const SONGS = [                       // YouTube video ids — organizer picks one
-  {id: "NDxaT4m6ZFY", title: "We Wish You a Merry Christmas", start: 5},
-  {id: "YfF10ow4YEo", title: "", start: 5},
-  {id: "MLrx0P8p_s8", title: "", start: 5},
+  {id: "NDxaT4m6ZFY", title: "We Wish You a Merry Christmas"},
+  {id: "YfF10ow4YEo", title: ""},
+  {id: "MLrx0P8p_s8", title: ""},
   {id: "NHyRX9L6IyE", title: ""}
 ];
 const DEFAULT_SONG = 1;                // song guests hear when the link has no ?song=
@@ -512,6 +512,7 @@ const tried = new Set([songIdx]);
 const setPlaying = on => { music.classList.toggle("playing", on); hint.textContent = on ? "Pause ❚❚" : "Tap to play ▸"; };
 window.onYouTubeIframeAPIReady = () => {
   yt = new YT.Player("ytPlayer", {
+    host: "https://www.youtube-nocookie.com",
     videoId: SONGS[songIdx].id,
     playerVars: {playsinline: 1, rel: 0, modestbranding: 1, start: SONGS[songIdx].start || 0},
     events: {
