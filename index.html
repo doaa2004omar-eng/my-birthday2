@@ -347,7 +347,7 @@ footer{text-align:center;font-family:Cinzel,serif;font-size:12px;letter-spacing:
   <!-- MUSIC -->
   <section class="panel music reveal" id="music">
     <div>
-      <div class="script" id="musicTitle">play music</div>
+      <div class="script">play music</div>
       <p>Tap the cassette to set the mood</p>
       <div class="wave" id="wave" aria-hidden="true"></div>
     </div>
@@ -512,7 +512,7 @@ window.onYouTubeIframeAPIReady = () => {
     videoId: SONGS[songIdx].id,
     playerVars: {playsinline: 1, rel: 0, modestbranding: 1, loop: 1, playlist: SONGS[songIdx].id},
     events: {
-      onReady: () => { ytReady = true; const t = (yt.getVideoData() || {}).title || SONGS[songIdx].title; nowT.textContent = t ? "♪ " + t : " "; if (wantPlay) yt.playVideo(); },
+      onReady: () => { ytReady = true; const t = (yt.getVideoData() || {}).title || SONGS[songIdx].title; nowT.textContent = t ? "♪ " + t : " "; yt.playVideo(); /* autoplay where the browser allows; otherwise starts on first tap */ },
       onStateChange: e => { setPlaying(e.data === 1); if (e.data === 1) { const t = (yt.getVideoData() || {}).title; if (t) nowT.textContent = "♪ " + t; } }
     }
   });
@@ -520,12 +520,19 @@ window.onYouTubeIframeAPIReady = () => {
 { const t = document.createElement("script"); t.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(t); }
 const play = () => { wantPlay = true; if (ytReady) yt.playVideo(); };
 const pause = () => { wantPlay = false; if (ytReady) yt.pauseVideo(); setPlaying(false); };
-$("casBtn").addEventListener("click", () => music.classList.contains("playing") ? pause() : play());
+// browsers block sound until the first touch, so start the song on the very first tap/scroll anywhere
+let firstGo = false;
+const firstTouch = e => { if (firstGo || (e.target.closest && e.target.closest("#casBtn,#org"))) return; firstGo = true; play(); };
+["pointerdown","touchstart","keydown"].forEach(ev => document.addEventListener(ev, firstTouch, {capture: true, passive: true}));
 
-// organizer panel: tap "play music" 5 times, or open the link with #organizer
-const org = $("org");
-let taps = 0, tapT;
-$("musicTitle").addEventListener("click", () => { taps++; clearTimeout(tapT); tapT = setTimeout(() => taps = 0, 1500); if (taps >= 5) { taps = 0; openOrg(); } });
+// organizer panel: press and hold the cassette for 3 seconds (or open the link with #organizer)
+const org = $("org"), cas = $("casBtn");
+let holdT = null, held = false;
+const holdStart = () => { held = false; clearTimeout(holdT); holdT = setTimeout(() => { held = true; if (navigator.vibrate) navigator.vibrate(40); openOrg(); }, 3000); };
+const holdEnd = () => clearTimeout(holdT);
+cas.addEventListener("pointerdown", holdStart);
+["pointerup","pointerleave","pointercancel"].forEach(ev => cas.addEventListener(ev, holdEnd));
+cas.addEventListener("click", e => { if (held) { held = false; e.preventDefault(); return; } music.classList.contains("playing") ? pause() : play(); });
 const openOrg = () => { org.hidden = false; setTimeout(() => $("orgPin").focus(), 50); };
 $("orgClose").addEventListener("click", () => { org.hidden = true; });
 const sha = async t => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, "0")).join("");
