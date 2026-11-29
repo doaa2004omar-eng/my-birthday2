@@ -468,9 +468,9 @@ footer{text-align:center;font-family:Cinzel,serif;font-size:12px;letter-spacing:
 /* ====== EDIT HERE ====== */
 const ORGANIZER_EMAIL = "IW12162000@gmail.com";          // organizer's email — RSVPs are emailed here (via FormSubmit)
 const SONGS = [                       // YouTube video ids — organizer picks one
-  {id: "NDxaT4m6ZFY", title: "We Wish You a Merry Christmas"},
-  {id: "YfF10ow4YEo", title: ""},
-  {id: "MLrx0P8p_s8", title: ""},
+  {id: "NDxaT4m6ZFY", title: "We Wish You a Merry Christmas", start: 5},
+  {id: "YfF10ow4YEo", title: "", start: 5},
+  {id: "MLrx0P8p_s8", title: "", start: 5},
   {id: "NHyRX9L6IyE", title: ""}
 ];
 const DEFAULT_SONG = 1;                // song guests hear when the link has no ?song=
@@ -513,13 +513,13 @@ const setPlaying = on => { music.classList.toggle("playing", on); hint.textConte
 window.onYouTubeIframeAPIReady = () => {
   yt = new YT.Player("ytPlayer", {
     videoId: SONGS[songIdx].id,
-    playerVars: {playsinline: 1, rel: 0, modestbranding: 1, loop: 1, playlist: SONGS[songIdx].id},
+    playerVars: {playsinline: 1, rel: 0, modestbranding: 1, start: SONGS[songIdx].start || 0},
     events: {
       onReady: () => { ytReady = true; const t = (yt.getVideoData() || {}).title || SONGS[songIdx].title; nowT.textContent = t ? "♪ " + t : " "; yt.playVideo(); /* autoplay where the browser allows; otherwise starts on first tap */ },
-      onStateChange: e => { setPlaying(e.data === 1); if (e.data === 1) { $("ytBox").classList.remove("show"); const t = (yt.getVideoData() || {}).title; if (t) nowT.textContent = "♪ " + t; } },
+      onStateChange: e => { if (e.data === 0) { yt.seekTo(SONGS[songIdx].start || 0, true); yt.playVideo(); return; } setPlaying(e.data === 1); if (e.data === 1) { $("ytBox").classList.remove("show"); const t = (yt.getVideoData() || {}).title; if (t) nowT.textContent = "♪ " + t; } },
       onError: e => { // video can't be embedded / not found: try the next song
         if (tried.size >= SONGS.length) { nowT.textContent = "Song unavailable"; return; }
-        songIdx = (songIdx + 1) % SONGS.length; tried.add(songIdx); yt.loadPlaylist([SONGS[songIdx].id], 0, 0); yt.setLoop(true);
+        songIdx = (songIdx + 1) % SONGS.length; tried.add(songIdx); yt.loadVideoById({videoId: SONGS[songIdx].id, startSeconds: SONGS[songIdx].start || 0});
       }
     }
   });
@@ -559,7 +559,7 @@ const unlock = async () => {
     const l = document.createElement("label"); l.className = "orgsong";
     const r = document.createElement("input"); r.type = "radio"; r.name = "orgSong"; r.value = i; r.checked = i === songIdx;
     const sp = document.createElement("span"); sp.textContent = sg.title || ("Song " + (i + 1));
-    r.addEventListener("change", () => { if (ytReady) { yt.loadPlaylist([sg.id], 0, 0); yt.setLoop(true); } songIdx = i; });
+    r.addEventListener("change", () => { songIdx = i; if (ytReady) yt.loadVideoById({videoId: sg.id, startSeconds: sg.start || 0}); });
     l.append(r, sp); box.appendChild(l);
     if (!sg.title) fetch("https://noembed.com/embed?url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + sg.id)).then(x => x.json()).then(j => { if (j && j.title) { sg.title = j.title; sp.textContent = j.title; } }).catch(() => {});
   });
