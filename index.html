@@ -138,6 +138,25 @@ html,body{touch-action:pan-y;overscroll-behavior-x:none}
 ::selection{background:transparent}
 img{-webkit-user-drag:none;user-drag:none;pointer-events:none}
 input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+/* music player + organizer */
+.ytrow{grid-column:1/-1;text-align:center;margin-top:6px}
+.now{font-family:Cinzel,serif;font-size:12.5px;letter-spacing:.08em;color:var(--gold2);min-height:1.4em;margin-bottom:8px}
+.yt{width:min(240px,70vw);aspect-ratio:16/9;margin:0 auto;border:1.5px solid var(--gold);border-radius:6px;overflow:hidden;background:#1a0206;box-shadow:0 8px 20px rgba(0,0,0,.45)}
+.yt iframe,.yt>div{width:100%;height:100%;display:block;border:0}
+.org{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:rgba(15,1,4,.82);padding:16px}
+.org[hidden]{display:none}
+.orgbox{position:relative;width:min(380px,100%);max-height:90vh;overflow:auto;padding:26px 20px;border:1.5px solid var(--gold);border-radius:8px;background:linear-gradient(#4a0812,#22030a);text-align:center}
+.orgbox h3{font-size:44px;margin:0 0 10px}
+.orgbox label{text-align:start}
+.orgx{position:absolute;top:6px;right:8px;width:44px;height:44px;border:0;background:none;color:var(--gold2);font-size:28px;cursor:pointer}
+.orgbox input[type=password]{width:100%;min-height:46px;padding:10px 12px;font:18px Cinzel,serif;letter-spacing:.3em;text-align:center;color:var(--ivory);background:rgba(255,230,190,.06);border:1px solid var(--goldd);border-radius:3px}
+.orgbox .btn{width:100%;margin-top:12px;border-radius:3px}
+.orgnote{font-size:15px;margin:0 0 10px}
+.orgsong{display:flex;align-items:center;gap:10px;min-height:50px;padding:10px 12px;margin:0 0 8px;border:1px solid rgba(216,180,106,.35);border-radius:3px;background:rgba(122,20,36,.45);cursor:pointer;text-align:start;font-size:16px;color:var(--ivory)}
+.orgsong input{accent-color:#d8b46a;width:18px;height:18px;flex:none}
+.orgsong:has(input:checked){border-color:var(--gold);background:rgba(160,30,50,.6)}
+.orglink{font-size:13px;word-break:break-all;color:var(--gold2);margin:14px 0 0}
+.orgqr{display:grid;place-items:center;margin:14px auto 0;padding:12px;background:#fff6e2;border-radius:6px;width:max-content}
 /* rsvp */
 .rsvp .big{font-family:Cinzel,serif;font-size:76px;line-height:.9;color:var(--ivory);margin:0;letter-spacing:.04em;text-shadow:0 0 18px rgba(255,190,90,.3)}
 .rsvp .by{font-size:30px;margin-top:-6px}
@@ -328,7 +347,7 @@ footer{text-align:center;font-family:Cinzel,serif;font-size:12px;letter-spacing:
   <!-- MUSIC -->
   <section class="panel music reveal" id="music">
     <div>
-      <div class="script">play music</div>
+      <div class="script" id="musicTitle">play music</div>
       <p>Tap the cassette to set the mood</p>
       <div class="wave" id="wave" aria-hidden="true"></div>
     </div>
@@ -351,6 +370,10 @@ footer{text-align:center;font-family:Cinzel,serif;font-size:12px;letter-spacing:
         </svg>
       </button>
       <div class="hint" id="hint">Tap to play ▸</div>
+    </div>
+    <div class="ytrow">
+      <div class="now" id="nowTitle">&nbsp;</div>
+      <div class="yt"><div id="ytPlayer"></div></div>
     </div>
   </section>
 
@@ -414,13 +437,42 @@ footer{text-align:center;font-family:Cinzel,serif;font-size:12px;letter-spacing:
   <footer>✦ With love ✦</footer>
 </main>
 
-<audio id="song" preload="none" loop></audio>
+<div id="org" class="org" hidden>
+  <div class="orgbox" role="dialog" aria-modal="true" aria-labelledby="orgH">
+    <button class="orgx" id="orgClose" aria-label="Close">×</button>
+    <h3 id="orgH" class="script">Organizer</h3>
+    <div id="orgLock">
+      <label for="orgPin">Enter PIN · أدخل الرمز</label>
+      <input type="password" id="orgPin" inputmode="numeric" autocomplete="off">
+      <p class="err" id="orgErr"></p>
+      <button class="btn" id="orgGo">Unlock</button>
+    </div>
+    <div id="orgPanel" hidden>
+      <p class="orgnote">Choose the song guests will hear · اختر الأغنية</p>
+      <div id="orgSongs"></div>
+      <button class="btn" id="orgMake">Create guest link</button>
+      <div id="orgOut" hidden>
+        <p class="orglink" id="orgLink"></p>
+        <button class="btn" id="orgCopy">Copy link</button>
+        <div id="orgQR" class="orgqr"></div>
+        <a class="btn" id="orgDl" download="invite-qr.png">Download QR</a>
+      </div>
+    </div>
+  </div>
+</div>
 
 <script>
 {
 /* ====== EDIT HERE ====== */
 const ORGANIZER_EMAIL = "IW12162000@gmail.com";          // organizer's email — RSVPs are emailed here (via FormSubmit)
-const SONG_FILE = "";                // e.g. "song.mp3" placed next to this file
+const SONGS = [                       // YouTube video ids — organizer picks one
+  {id: "NDxaT4m6ZFY", title: "We Wish You a Merry Christmas"},
+  {id: "YfF10ow4YEo", title: ""},
+  {id: "MLrx0P8p_s8", title: ""},
+  {id: "NHyRX9L6IyE", title: ""}
+];
+const DEFAULT_SONG = 1;                // song guests hear when the link has no ?song=
+const ORGANIZER_PIN_SHA256 = "2b36364b92fdfed9c63879bf2b415b1beb8ed2b9d08e8efb265d1aba48deca96";
 const EVENT_START = "2026-12-12T20:00:00+03:00";
 const EVENT_END   = "2026-12-13T02:00:00+03:00";
 const EVENT_TITLE = "My Birthday Party";
@@ -449,21 +501,71 @@ $("lights").innerHTML = L + "</svg>";
 // waveform
 $("wave").innerHTML = Array.from({length: 26}, (_, i) => `<i style="height:${30 + Math.round(Math.abs(Math.sin(i*1.7))*70)}%;animation-delay:${(i%7)*0.09}s"></i>`).join("");
 
-// music
-const audio = $("song"), music = $("music"), hint = $("hint");
-if (SONG_FILE) audio.src = SONG_FILE;
-const play = () => {
-  if (!SONG_FILE) { music.classList.add("playing"); hint.textContent = "Song coming soon"; return; }
-  audio.play().then(() => { music.classList.add("playing"); hint.textContent = "Pause ❚❚"; }).catch(() => {});
+// music (YouTube) — the song comes from ?song=N, chosen by the organizer
+const music = $("music"), hint = $("hint"), nowT = $("nowTitle");
+const qs = new URLSearchParams(location.search);
+let songIdx = Math.min(Math.max(parseInt(qs.get("song") || DEFAULT_SONG, 10) || 1, 1), SONGS.length) - 1;
+let yt = null, ytReady = false, wantPlay = false;
+const setPlaying = on => { music.classList.toggle("playing", on); hint.textContent = on ? "Pause ❚❚" : "Tap to play ▸"; };
+window.onYouTubeIframeAPIReady = () => {
+  yt = new YT.Player("ytPlayer", {
+    videoId: SONGS[songIdx].id,
+    playerVars: {playsinline: 1, rel: 0, modestbranding: 1, loop: 1, playlist: SONGS[songIdx].id},
+    events: {
+      onReady: () => { ytReady = true; const t = (yt.getVideoData() || {}).title || SONGS[songIdx].title; nowT.textContent = t ? "♪ " + t : " "; if (wantPlay) yt.playVideo(); },
+      onStateChange: e => { setPlaying(e.data === 1); if (e.data === 1) { const t = (yt.getVideoData() || {}).title; if (t) nowT.textContent = "♪ " + t; } }
+    }
+  });
 };
-const pause = () => { audio.pause(); music.classList.remove("playing"); hint.textContent = "Tap to play ▸"; };
+{ const t = document.createElement("script"); t.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(t); }
+const play = () => { wantPlay = true; if (ytReady) yt.playVideo(); };
+const pause = () => { wantPlay = false; if (ytReady) yt.pauseVideo(); setPlaying(false); };
 $("casBtn").addEventListener("click", () => music.classList.contains("playing") ? pause() : play());
+
+// organizer panel: tap "play music" 5 times, or open the link with #organizer
+const org = $("org");
+let taps = 0, tapT;
+$("musicTitle").addEventListener("click", () => { taps++; clearTimeout(tapT); tapT = setTimeout(() => taps = 0, 1500); if (taps >= 5) { taps = 0; openOrg(); } });
+const openOrg = () => { org.hidden = false; setTimeout(() => $("orgPin").focus(), 50); };
+$("orgClose").addEventListener("click", () => { org.hidden = true; });
+const sha = async t => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, "0")).join("");
+const unlock = async () => {
+  const ok = (await sha($("orgPin").value.trim())) === ORGANIZER_PIN_SHA256;
+  if (!ok) { $("orgErr").textContent = "Wrong PIN · الرمز غلط"; return; }
+  $("orgLock").hidden = true; $("orgPanel").hidden = false;
+  const box = $("orgSongs");
+  box.innerHTML = "";
+  SONGS.forEach((sg, i) => {
+    const l = document.createElement("label"); l.className = "orgsong";
+    const r = document.createElement("input"); r.type = "radio"; r.name = "orgSong"; r.value = i; r.checked = i === songIdx;
+    const sp = document.createElement("span"); sp.textContent = sg.title || ("Song " + (i + 1));
+    r.addEventListener("change", () => { if (ytReady) { yt.loadPlaylist([sg.id], 0, 0); yt.setLoop(true); } songIdx = i; });
+    l.append(r, sp); box.appendChild(l);
+    if (!sg.title) fetch("https://noembed.com/embed?url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + sg.id)).then(x => x.json()).then(j => { if (j && j.title) { sg.title = j.title; sp.textContent = j.title; } }).catch(() => {});
+  });
+};
+$("orgGo").addEventListener("click", unlock);
+$("orgPin").addEventListener("keydown", e => { if (e.key === "Enter") unlock(); });
+$("orgMake").addEventListener("click", () => {
+  const sel = document.querySelector("input[name=orgSong]:checked");
+  const n = (sel ? +sel.value : songIdx) + 1;
+  const link = location.origin + location.pathname + "?song=" + n;
+  $("orgLink").textContent = link; $("orgOut").hidden = false;
+  const draw = () => { const q = $("orgQR"); q.innerHTML = ""; new QRCode(q, {text: link, width: 200, height: 200, colorDark: "#3c0610", colorLight: "#fff6e2", correctLevel: QRCode.CorrectLevel.H});
+    setTimeout(() => { const c = q.querySelector("canvas"), im = q.querySelector("img"); $("orgDl").href = c ? c.toDataURL("image/png") : (im ? im.src : "#"); }, 300); };
+  if (window.QRCode) draw(); else { const t = document.createElement("script"); t.src = "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"; t.onload = draw; document.head.appendChild(t); }
+});
+$("orgCopy").addEventListener("click", () => {
+  const t = $("orgLink").textContent;
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { $("orgCopy").textContent = "Copied ✓"; }).catch(() => { $("orgCopy").textContent = "Copy failed"; });
+});
+if (location.hash === "#organizer") openOrg();
 
 // envelope
 const intro = $("intro");
 $("envBtn").addEventListener("click", () => {
   intro.classList.add("open");
-  if (SONG_FILE) play();
+  play();
   setTimeout(() => { document.body.classList.remove("locked"); window.scrollTo(0, 0); }, 3600);
 });
 
