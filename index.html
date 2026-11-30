@@ -466,6 +466,7 @@ footer{text-align:center;font-family:Cinzel,serif;font-size:12px;letter-spacing:
 <script>
 {
 /* ====== EDIT HERE ====== */
+const WEB3FORMS_KEY = "dde856f9-a9ef-4eb2-91d2-642bbc9e7e50";             // paste the Web3Forms access key here to use Web3Forms instead of FormSubmit
 const ORGANIZER_EMAIL = "lw12162000@gmail.com";          // organizer's email — RSVPs are emailed here (via FormSubmit)
 const SONGS = [                       // YouTube video ids — organizer picks one
   {id: "NDxaT4m6ZFY", title: "We Wish You a Merry Christmas"},
@@ -699,14 +700,21 @@ form.addEventListener("submit", async ev => {
     $("tyName").textContent = "Thank you, " + name + "!";
     $("tyMsg").textContent = yes ? "We can't wait to celebrate with you ✦" : "We'll miss you — thank you for letting us know.";
   };
-  if (!ORGANIZER_EMAIL) { done(); return; }
+  if (!ORGANIZER_EMAIL && !WEB3FORMS_KEY) { done(); return; }
   sub.disabled = true; sub.textContent = "Sending…";
   try {
-    const r = await fetch("https://formsubmit.co/ajax/" + encodeURIComponent(ORGANIZER_EMAIL), {
-      method: "POST",
-      headers: {"Content-Type": "application/json", "Accept": "application/json"},
-      body: JSON.stringify({_subject: "RSVP: " + name + (yes ? " is coming" : " can't come"), Name: name, Attending: coming.value, Guests: guests, _template: "table", _captcha: "false"})
-    });
+    const subject = "RSVP: " + name + (yes ? " is coming" : " can't come");
+    const r = WEB3FORMS_KEY
+      ? await fetch("https://api.web3forms.com/submit", {
+          method: "POST",
+          headers: {"Content-Type": "application/json", "Accept": "application/json"},
+          body: JSON.stringify({access_key: WEB3FORMS_KEY, subject, from_name: "Birthday Invitation", Name: name, Attending: coming.value, Guests: guests})
+        })
+      : await fetch("https://formsubmit.co/ajax/" + encodeURIComponent(ORGANIZER_EMAIL), {
+          method: "POST",
+          headers: {"Content-Type": "application/json", "Accept": "application/json"},
+          body: JSON.stringify({_subject: subject, Name: name, Attending: coming.value, Guests: guests, _template: "table", _captcha: "false"})
+        });
     if (!r.ok) throw new Error();
     const j = await r.json().catch(() => ({}));
     if (String(j.success) === "false") { // e.g. FormSubmit still waiting for the organizer to click "Activate"
