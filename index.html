@@ -469,7 +469,7 @@ const WEB3FORMS_KEY = "dde856f9-a9ef-4eb2-91d2-642bbc9e7e50";             // pas
 const ORGANIZER_EMAIL = "lw12162000@gmail.com";          // organizer's email — RSVPs are emailed here (via FormSubmit)
 const SONGS = [                       // YouTube video ids — organizer picks one
   {id: "NDxaT4m6ZFY", title: "We Wish You a Merry Christmas"},
-  {id: "YfF10ow4YEo", title: ""},
+  {id: "YfF10ow4YEo", title: "Kelly Clarkson – Underneath the Tree", file: "song.mp3"},
   {id: "MLrx0P8p_s8", title: ""},
   {id: "NHyRX9L6IyE", title: ""}
 ];
@@ -509,6 +509,11 @@ const qs = new URLSearchParams(location.search);
 let songIdx = Math.min(Math.max(parseInt(qs.get("song") || DEFAULT_SONG, 10) || 1, 1), SONGS.length) - 1;
 let yt = null, ytReady = false, wantPlay = false;
 const tried = new Set([songIdx]);
+const aud = new Audio(); aud.loop = true; aud.preload = "auto"; aud.setAttribute("playsinline", "");
+const isFile = () => !!SONGS[songIdx].file;
+if (isFile()) { aud.src = SONGS[songIdx].file; nowT.textContent = "♪ " + SONGS[songIdx].title; }
+aud.addEventListener("play", () => { if (isFile()) setPlaying(true); });
+aud.addEventListener("pause", () => { if (isFile()) setPlaying(false); });
 const setPlaying = on => { music.classList.toggle("playing", on); hint.textContent = on ? "Pause ❚❚" : "Tap to play ▸"; };
 window.onYouTubeIframeAPIReady = () => {
   yt = new YT.Player("ytPlayer", {
@@ -516,9 +521,10 @@ window.onYouTubeIframeAPIReady = () => {
     videoId: SONGS[songIdx].id,
     playerVars: {playsinline: 1, rel: 0, modestbranding: 1, start: SONGS[songIdx].start || 0},
     events: {
-      onReady: () => { ytReady = true; const t = (yt.getVideoData() || {}).title || SONGS[songIdx].title; nowT.textContent = t ? "♪ " + t : " "; yt.playVideo(); /* autoplay where the browser allows; otherwise starts on first tap */ },
-      onStateChange: e => { if (e.data === 0) { yt.seekTo(SONGS[songIdx].start || 0, true); yt.playVideo(); return; } setPlaying(e.data === 1); if (e.data === 1) { $("ytBox").classList.remove("show"); const t = (yt.getVideoData() || {}).title; if (t) nowT.textContent = "♪ " + t; } },
+      onReady: () => { ytReady = true; const t = (yt.getVideoData() || {}).title || SONGS[songIdx].title; if (isFile()) return; nowT.textContent = t ? "♪ " + t : " "; yt.playVideo(); /* autoplay where the browser allows; otherwise starts on first tap */ },
+      onStateChange: e => { if (isFile()) return; if (e.data === 0) { yt.seekTo(SONGS[songIdx].start || 0, true); yt.playVideo(); return; } setPlaying(e.data === 1); if (e.data === 1) { $("ytBox").classList.remove("show"); const t = (yt.getVideoData() || {}).title; if (t) nowT.textContent = "♪ " + t; } },
       onError: e => { // video can't be embedded / not found: try the next song
+        if (isFile()) return;
         if (tried.size >= SONGS.length) { nowT.textContent = "Song unavailable"; return; }
         songIdx = (songIdx + 1) % SONGS.length; tried.add(songIdx); yt.loadVideoById({videoId: SONGS[songIdx].id, startSeconds: SONGS[songIdx].start || 0});
       }
@@ -528,12 +534,14 @@ window.onYouTubeIframeAPIReady = () => {
 { const t = document.createElement("script"); t.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(t); }
 let checkT = null;
 const play = () => {
-  wantPlay = true; if (ytReady) yt.playVideo();
+  wantPlay = true;
+  if (isFile()) { if (ytReady) yt.pauseVideo(); aud.play().catch(() => {}); return; }
+  if (ytReady) yt.playVideo();
   // phones that block sound from the page: show the small player so one tap on ▶ starts it
   clearTimeout(checkT);
   checkT = setTimeout(() => { if (!ytReady || yt.getPlayerState() !== 1) { $("ytBox").classList.add("show"); nowT.textContent = "Tap ▶ to play the music"; } }, 2500);
 };
-const pause = () => { wantPlay = false; if (ytReady) yt.pauseVideo(); setPlaying(false); };
+const pause = () => { wantPlay = false; aud.pause(); if (ytReady) yt.pauseVideo(); setPlaying(false); };
 // browsers block sound until the first touch, so start the song on the very first tap/scroll anywhere
 let firstGo = false;
 const firstTouch = e => { if (firstGo || (e.target.closest && e.target.closest("#casBtn,#org"))) return; firstGo = true; play(); };
@@ -560,7 +568,7 @@ const unlock = async () => {
     const l = document.createElement("label"); l.className = "orgsong";
     const r = document.createElement("input"); r.type = "radio"; r.name = "orgSong"; r.value = i; r.checked = i === songIdx;
     const sp = document.createElement("span"); sp.textContent = sg.title || ("Song " + (i + 1));
-    r.addEventListener("change", () => { songIdx = i; if (ytReady) yt.loadVideoById({videoId: sg.id, startSeconds: sg.start || 0}); });
+    r.addEventListener("change", () => { songIdx = i; if (sg.file) { if (ytReady) yt.pauseVideo(); aud.src = sg.file; nowT.textContent = "♪ " + sg.title; aud.play().catch(() => {}); } else { aud.pause(); if (ytReady) yt.loadVideoById({videoId: sg.id, startSeconds: sg.start || 0}); } });
     l.append(r, sp); box.appendChild(l);
     if (!sg.title) fetch("https://noembed.com/embed?url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + sg.id)).then(x => x.json()).then(j => { if (j && j.title) { sg.title = j.title; sp.textContent = j.title; } }).catch(() => {});
   });
